@@ -554,6 +554,123 @@
             line-height: 1.25;
             text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
         }
+
+        .pill-impact {
+            background: #dc2626;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+        }
+
+        #hit-flash-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            pointer-events: none;
+            opacity: 0;
+            background: radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.08) 38%, rgba(220, 38, 38, 0.72) 100%);
+        }
+
+        #retire-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(7, 10, 18, 0.78);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            transition: opacity 0.25s ease;
+        }
+
+        #retire-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+            display: none;
+        }
+
+        .retire-card {
+            width: min(92vw, 340px);
+            background: rgba(15, 23, 42, 0.94);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            border-radius: 16px;
+            padding: 22px 18px;
+            text-align: center;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(239, 68, 68, 0.22);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .retire-badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(220, 38, 38, 0.24);
+            border: 1px solid rgba(248, 113, 113, 0.6);
+            color: #fca5a5;
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+        }
+
+        .retire-title {
+            font-size: 20px;
+            font-weight: 900;
+            color: #f8fafc;
+        }
+
+        .retire-desc {
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+
+        .retire-stats {
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin: 4px 0;
+        }
+
+        .retire-stat {
+            background: rgba(2, 6, 23, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 8px 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+
+        .retire-stat strong {
+            font-size: 13px;
+            color: #f8fafc;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #btn-retire-restart {
+            width: 100%;
+            margin-top: 4px;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 11px;
+            background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(220, 38, 38, 0.45);
+            touch-action: manipulation;
+        }
+
+        #btn-retire-restart:active {
+            transform: scale(0.97);
+        }
     </style>
 </head>
 <body>
@@ -562,6 +679,7 @@
         <canvas id="three-canvas"></canvas>
         <canvas id="speedlines-canvas"></canvas>
     </div>
+    <div id="hit-flash-overlay"></div>
 
     <!-- Loading / Error Screen -->
     <div id="loading-overlay">
@@ -597,6 +715,7 @@
                 <span class="pill pill-lock" id="pill-lock">LOCK!</span>
                 <span class="pill pill-understeer" id="pill-understeer">UNDERSTEER</span>
                 <span class="pill pill-offtrack" id="pill-offtrack">OFF TRACK</span>
+                <span class="pill pill-impact" id="pill-impact">IMPACT!</span>
             </div>
             <div class="hud-actions">
                 <button class="hud-btn active" id="btn-line" type="button">LINE ON</button>
@@ -616,6 +735,26 @@
             <div class="start-light" id="hud-light-4"></div>
         </div>
         <div id="lights-text">STANDBY · REV ENGINE</div>
+    </div>
+
+    <!-- Retire / Crash Overlay -->
+    <div id="retire-overlay" class="hidden">
+        <div class="retire-card">
+            <div class="retire-badge">DNF · RETIRED</div>
+            <div class="retire-title">차량 파손 리타이어</div>
+            <div class="retire-desc">고속 벽 충돌로 주행이 중단되었습니다.</div>
+            <div class="retire-stats">
+                <div class="retire-stat">
+                    <span>충돌 속도</span>
+                    <strong id="retire-speed">0 KM/H</strong>
+                </div>
+                <div class="retire-stat">
+                    <span>기록</span>
+                    <strong id="retire-lap">LAP 1 · 0:00.00</strong>
+                </div>
+            </div>
+            <button id="btn-retire-restart" type="button">↺ 다시 시작</button>
+        </div>
     </div>
 
     <!-- Monoposto-Style Portrait Controls -->
@@ -776,6 +915,7 @@
                         this.screechGain = null;
                         this.revOsc = null;
                         this.revGain = null;
+                        this.noiseBuf = null;
                     }
 
                     F1AudioEngine.prototype.unlock = function () {
@@ -828,6 +968,7 @@
                             for (var i = 0; i < bufSize; i++) {
                                 data[i] = Math.random() * 2 - 1;
                             }
+                            this.noiseBuf = noiseBuf;
 
                             // Wind Rush Noise
                             var windSrc = ctx.createBufferSource();
@@ -899,10 +1040,56 @@
                         } catch (_) {}
                     };
 
-                    F1AudioEngine.prototype.update = function (rpm, throttle, isLockedUp, speedKmh, isReversing, scrubIntensity) {
+                    F1AudioEngine.prototype.playImpact = function (intensity, isFatal) {
+                        if (!this.ready || !this.ctx || this.muted) return;
+                        try {
+                            var t = this.ctx.currentTime;
+                            var amp = Math.max(0.2, Math.min(1.0, intensity));
+
+                            // Low-frequency thud
+                            var punch = this.ctx.createOscillator();
+                            var punchGain = this.ctx.createGain();
+                            punch.type = isFatal ? 'triangle' : 'sine';
+                            punch.frequency.setValueAtTime(isFatal ? 135 : 115, t);
+                            punch.frequency.exponentialRampToValueAtTime(34, t + (isFatal ? 0.42 : 0.22));
+                            punchGain.gain.setValueAtTime(0.38 * amp, t);
+                            punchGain.gain.exponentialRampToValueAtTime(0.001, t + (isFatal ? 0.44 : 0.23));
+                            punch.connect(punchGain);
+                            punchGain.connect(this.masterGain);
+                            punch.start(t);
+                            punch.stop(t + (isFatal ? 0.45 : 0.24));
+
+                            // Carbon/barrier crunch burst
+                            if (this.noiseBuf) {
+                                var src = this.ctx.createBufferSource();
+                                src.buffer = this.noiseBuf;
+                                var filter = this.ctx.createBiquadFilter();
+                                filter.type = isFatal ? 'lowpass' : 'bandpass';
+                                filter.frequency.setValueAtTime(isFatal ? 1100 : 880, t);
+                                filter.Q.value = isFatal ? 0.9 : 1.4;
+                                var nGain = this.ctx.createGain();
+                                nGain.gain.setValueAtTime((isFatal ? 0.55 : 0.34) * amp, t);
+                                nGain.gain.exponentialRampToValueAtTime(0.001, t + (isFatal ? 0.52 : 0.24));
+                                src.connect(filter);
+                                filter.connect(nGain);
+                                nGain.connect(this.masterGain);
+                                src.start(t);
+                                src.stop(t + (isFatal ? 0.54 : 0.25));
+                            }
+                        } catch (_) {}
+                    };
+
+                    F1AudioEngine.prototype.update = function (rpm, throttle, isLockedUp, speedKmh, isReversing, scrubIntensity, isRetired) {
                         if (!this.ready || !this.ctx) return;
                         try {
                             var t = this.ctx.currentTime;
+                            if (isRetired) {
+                                this.engineGain.gain.setTargetAtTime(0, t, 0.06);
+                                this.windGain.gain.setTargetAtTime(0, t, 0.05);
+                                this.screechGain.gain.setTargetAtTime(0, t, 0.05);
+                                this.revGain.gain.setTargetAtTime(0, t, 0.05);
+                                return;
+                            }
                             var normRpm = Math.max(0, Math.min(1, rpm / 13000));
                             var baseFreq = 64 + normRpm * 355;
                             this.oscMain.frequency.setTargetAtTime(baseFreq, t, 0.025);
@@ -1042,16 +1229,16 @@
                         ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
                         ctx.fillRect(22, 0, 84, 256);
 
-                        // Crisp forward-pointing chevrons (pointing toward +V)
+                        // Crisp forward-pointing chevrons (pointing toward +V / -Y on flipY CanvasTexture)
                         ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
                         for (var y = 24; y < 256; y += 64) {
                             ctx.beginPath();
-                            ctx.moveTo(64, y + 32);
-                            ctx.lineTo(106, y);
-                            ctx.lineTo(90, y);
-                            ctx.lineTo(64, y + 20);
-                            ctx.lineTo(38, y);
-                            ctx.lineTo(22, y);
+                            ctx.moveTo(64, y);
+                            ctx.lineTo(106, y + 32);
+                            ctx.lineTo(90, y + 32);
+                            ctx.lineTo(64, y + 12);
+                            ctx.lineTo(38, y + 32);
+                            ctx.lineTo(22, y + 32);
                             ctx.closePath();
                             ctx.fill();
                         }
@@ -1995,6 +2182,89 @@
                         }
                     };
 
+                    // Pooled Wall Impact Sparks & Debris
+                    function ImpactEffects(scene) {
+                        this.pool = [];
+                        this.idx = 0;
+                        var geo = new THREE.BoxGeometry(0.08, 0.08, 0.24);
+                        var sparkColors = [0xfef08a, 0xfb923c, 0xef4444, 0xf8fafc];
+                        for (var i = 0; i < 36; i++) {
+                            var mat = new THREE.MeshBasicMaterial({
+                                color: sparkColors[i % sparkColors.length],
+                                transparent: true,
+                                opacity: 0,
+                                depthWrite: false
+                            });
+                            var mesh = new THREE.Mesh(geo, mat);
+                            mesh.visible = false;
+                            scene.add(mesh);
+                            this.pool.push({
+                                mesh: mesh,
+                                mat: mat,
+                                vx: 0,
+                                vy: 0,
+                                vz: 0,
+                                life: 0,
+                                maxLife: 0.45
+                            });
+                        }
+                    }
+
+                    ImpactEffects.prototype.reset = function () {
+                        for (var i = 0; i < this.pool.length; i++) {
+                            this.pool[i].life = 0;
+                            this.pool[i].mesh.visible = false;
+                        }
+                    };
+
+                    ImpactEffects.prototype.spawn = function (x, z, wallNx, wallNz, intensity, isFatal) {
+                        var count = isFatal ? 28 : Math.max(10, Math.round(10 + intensity * 12));
+                        var inX = -wallNx;
+                        var inZ = -wallNz;
+                        var tanX = -wallNz;
+                        var tanZ = wallNx;
+
+                        for (var i = 0; i < count; i++) {
+                            var p = this.pool[this.idx % this.pool.length];
+                            this.idx++;
+                            var spread = (Math.random() - 0.5) * (isFatal ? 16 : 11);
+                            var inSpeed = (3.5 + Math.random() * (isFatal ? 13 : 8)) * (0.6 + intensity * 0.6);
+                            p.vx = inX * inSpeed + tanX * spread;
+                            p.vz = inZ * inSpeed + tanZ * spread;
+                            p.vy = 2.5 + Math.random() * (isFatal ? 8.5 : 5.2);
+                            p.maxLife = (isFatal ? 0.55 : 0.32) + Math.random() * 0.28;
+                            p.life = p.maxLife;
+                            p.mesh.position.set(x, 0.35 + Math.random() * 0.3, z);
+                            p.mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+                            p.mat.opacity = 1;
+                            p.mesh.visible = true;
+                        }
+                    };
+
+                    ImpactEffects.prototype.update = function (dt) {
+                        for (var i = 0; i < this.pool.length; i++) {
+                            var p = this.pool[i];
+                            if (p.life > 0) {
+                                p.life -= dt;
+                                if (p.life <= 0) {
+                                    p.mesh.visible = false;
+                                } else {
+                                    p.vy -= 18.0 * dt;
+                                    p.mesh.position.x += p.vx * dt;
+                                    p.mesh.position.y += p.vy * dt;
+                                    p.mesh.position.z += p.vz * dt;
+                                    if (p.mesh.position.y < 0.05) {
+                                        p.mesh.position.y = 0.05;
+                                        p.vy = Math.abs(p.vy) * 0.35;
+                                    }
+                                    p.mesh.rotation.x += dt * 10;
+                                    p.mesh.rotation.y += dt * 8;
+                                    p.mat.opacity = Math.max(0, p.life / p.maxLife);
+                                }
+                            }
+                        }
+                    };
+
                     // ---------------------------------------------------------
                     // 6. HIGH-SPEED AERO SPEED LINES, VIGNETTE & 3D AIR STREAKS
                     // ---------------------------------------------------------
@@ -2197,10 +2467,63 @@
                         this.lapTime = 0;
                         this.lastTrackT = start.t;
                         this.passedMidway = false;
+
+                        this.isRetired = false;
+                        this.retireSpeedKmh = 0;
+                        this.retireImpactKmh = 0;
+                        this.impactCooldown = 0;
+                        this.hitFlashTimer = 0;
+                        this.hitShakeTimer = 0;
+                        this.hitShakeIntensity = 0;
+                        this.hitAlertTimer = 0;
+                        this.pendingImpact = null;
                     };
 
                     F1PhysicsEngine.prototype.step = function (dt, steerInput, throttle, brake, raceStarted) {
                         var u = Math.max(-1, Math.min(1, steerInput));
+
+                        this.impactCooldown = Math.max(0, this.impactCooldown - dt);
+                        this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+                        this.hitShakeTimer = Math.max(0, this.hitShakeTimer - dt);
+                        this.hitAlertTimer = Math.max(0, this.hitAlertTimer - dt);
+
+                        if (this.isRetired) {
+                            var damp = Math.exp(-8.5 * dt);
+                            this.vx *= damp;
+                            this.vz *= damp;
+                            this.vFwd *= damp;
+                            this.vLat *= damp;
+                            this.yawRate *= damp;
+                            this.x += this.vx * dt;
+                            this.z += this.vz * dt;
+
+                            var retSurf = this.circuit.querySurface(this.x, this.z);
+                            var retSign = retSurf.latOffset >= 0 ? 1 : -1;
+                            var retNx = retSurf.sample.right.x * retSign;
+                            var retNz = retSurf.sample.right.z * retSign;
+                            var retFwdX = -Math.sin(this.heading);
+                            var retFwdZ = -Math.cos(this.heading);
+                            var retRightX = Math.cos(this.heading);
+                            var retRightZ = -Math.sin(this.heading);
+                            var retFwdDot = retFwdX * retNx + retFwdZ * retNz;
+                            var retRightDot = retRightX * retNx + retRightZ * retNz;
+                            var retCarRadius = (retFwdDot >= 0 ? retFwdDot * 2.85 : -retFwdDot * 1.95) + Math.abs(retRightDot) * 1.0;
+                            var retEffLimit = Math.max(this.circuit.roadHalfWidth, (retSurf.wallLimit + 1.1) - retCarRadius);
+                            if (retSurf.absLat > retEffLimit) {
+                                var retPush = retSurf.absLat - retEffLimit;
+                                this.x -= retNx * retPush;
+                                this.z -= retNz * retPush;
+                            }
+
+                            this.rpm += (0 - this.rpm) * Math.min(1, dt * 6.0);
+                            this.gear = 'N';
+                            this.isLockedUp = false;
+                            this.isUndersteering = false;
+                            this.understeerIntensity = 0;
+                            this.isReversing = false;
+                            this.downforceKg = 0;
+                            return;
+                        }
 
                         // Hold on grid before lights out while allowing engine revs
                         if (!raceStarted) {
@@ -2440,14 +2763,96 @@
                         this.z += this.vz * dt;
 
                         var postSurf = this.circuit.querySurface(this.x, this.z);
-                        if (postSurf.absLat > postSurf.wallLimit) {
-                            var sign = Math.sign(postSurf.latOffset);
-                            var pushBack = postSurf.absLat - postSurf.wallLimit;
-                            this.x -= postSurf.sample.right.x * sign * pushBack;
-                            this.z -= postSurf.sample.right.z * sign * pushBack;
-                            this.vx *= 0.78;
-                            this.vz *= 0.78;
-                            this.vFwd *= 0.78;
+                        var sign = postSurf.latOffset >= 0 ? 1 : -1;
+                        var wallNx = postSurf.sample.right.x * sign;
+                        var wallNz = postSurf.sample.right.z * sign;
+
+                        // Orientation-aware car hitbox radius along wall normal (front wing ~2.85m, rear ~1.95m, half-width ~1.0m)
+                        var fwdDot = nFwdX * wallNx + nFwdZ * wallNz;
+                        var rightDot = nRightX * wallNx + nRightZ * wallNz;
+                        var longExt = fwdDot >= 0 ? (fwdDot * 2.85) : (-fwdDot * 1.95);
+                        var carWallRadius = longExt + Math.abs(rightDot) * 1.0;
+                        var barrierDist = postSurf.wallLimit + 1.1;
+                        var effectiveWallLimit = Math.max(this.circuit.roadHalfWidth, barrierDist - carWallRadius);
+
+                        if (postSurf.absLat > effectiveWallLimit) {
+                            var preImpactSpeedKmh = Math.hypot(this.vx, this.vz) * 3.6;
+                            var vIntoWall = this.vx * wallNx + this.vz * wallNz;
+                            var normalImpactKmh = Math.max(0, vIntoWall) * 3.6;
+
+                            var pushBack = postSurf.absLat - effectiveWallLimit;
+                            this.x -= wallNx * pushBack;
+                            this.z -= wallNz * pushBack;
+
+                            var contactX = this.x + (fwdDot >= 0 ? nFwdX * 2.6 : -nFwdX * 1.7) + nRightX * (rightDot >= 0 ? 0.95 : -0.95);
+                            var contactZ = this.z + (fwdDot >= 0 ? nFwdZ * 2.6 : -nFwdZ * 1.7) + nRightZ * (rightDot >= 0 ? 0.95 : -0.95);
+
+                            var isFatal = (normalImpactKmh >= 80) || (preImpactSpeedKmh >= 140 && normalImpactKmh >= 40);
+                            if (isFatal) {
+                                this.isRetired = true;
+                                this.retireSpeedKmh = Math.round(preImpactSpeedKmh);
+                                this.retireImpactKmh = Math.round(normalImpactKmh);
+                                this.hitFlashTimer = 0.85;
+                                this.hitShakeTimer = 0.65;
+                                this.hitShakeIntensity = 1.0;
+                                this.hitAlertTimer = 1.2;
+
+                                if (vIntoWall > 0) {
+                                    var bounceOut = Math.min(3.5, vIntoWall * 0.18);
+                                    this.vx -= wallNx * (vIntoWall + bounceOut);
+                                    this.vz -= wallNz * (vIntoWall + bounceOut);
+                                }
+                                this.vx *= 0.25;
+                                this.vz *= 0.25;
+                                vFwd = this.vx * nFwdX + this.vz * nFwdZ;
+                                vLat = this.vx * nRightX + this.vz * nRightZ;
+                                this.vFwd = vFwd;
+                                this.vLat = vLat;
+                                this.pendingImpact = {
+                                    intensity: 1.0,
+                                    speedKmh: preImpactSpeedKmh,
+                                    normalKmh: normalImpactKmh,
+                                    fatal: true,
+                                    contactX: contactX,
+                                    contactZ: contactZ,
+                                    wallNx: wallNx,
+                                    wallNz: wallNz
+                                };
+                            } else {
+                                if (vIntoWall > 0) {
+                                    var restitution = 0.32;
+                                    this.vx -= (1 + restitution) * vIntoWall * wallNx;
+                                    this.vz -= (1 + restitution) * vIntoWall * wallNz;
+                                }
+                                var scrapeDamp = Math.max(0.58, 0.84 - (normalImpactKmh / 180) * 0.26);
+                                this.vx *= scrapeDamp;
+                                this.vz *= scrapeDamp;
+                                vFwd = this.vx * nFwdX + this.vz * nFwdZ;
+                                vLat = this.vx * nRightX + this.vz * nRightZ;
+                                this.vFwd = vFwd;
+                                this.vLat = vLat;
+
+                                if (vIntoWall > 1.2 && this.impactCooldown <= 0) {
+                                    var intensity = Math.max(0.2, Math.min(1.0, Math.max(normalImpactKmh / 80, preImpactSpeedKmh / 160)));
+                                    this.impactCooldown = 0.25;
+                                    this.hitFlashTimer = 0.35 + intensity * 0.25;
+                                    this.hitShakeTimer = 0.22 + intensity * 0.22;
+                                    this.hitShakeIntensity = intensity;
+                                    this.hitAlertTimer = 0.9;
+                                    if (!this.pendingImpact || intensity > this.pendingImpact.intensity) {
+                                        this.pendingImpact = {
+                                            intensity: intensity,
+                                            speedKmh: preImpactSpeedKmh,
+                                            normalKmh: normalImpactKmh,
+                                            fatal: false,
+                                            contactX: contactX,
+                                            contactZ: contactZ,
+                                            wallNx: wallNx,
+                                            wallNz: wallNz
+                                        };
+                                    }
+                                }
+                            }
                         }
 
                         // 8. Automatic 8-Speed F1 Gearbox & RPM Telemetry
@@ -2680,6 +3085,7 @@
                     var circuit = new F1Circuit(scene);
                     var carVisual = new F1CarVisual(scene);
                     var tireEffects = new TireEffects(scene);
+                    var impactEffects = new ImpactEffects(scene);
                     var physics = new F1PhysicsEngine(circuit);
                     var speedLines = new AeroSpeedLines(document.getElementById('speedlines-canvas'));
                     speedLines.resize(window.innerWidth, window.innerHeight);
@@ -2705,6 +3111,12 @@
                     var pillLock = document.getElementById('pill-lock');
                     var pillUndersteer = document.getElementById('pill-understeer');
                     var pillOfftrack = document.getElementById('pill-offtrack');
+                    var pillImpact = document.getElementById('pill-impact');
+                    var hitFlashOverlay = document.getElementById('hit-flash-overlay');
+                    var retireOverlay = document.getElementById('retire-overlay');
+                    var retireSpeedEl = document.getElementById('retire-speed');
+                    var retireLapEl = document.getElementById('retire-lap');
+                    var btnRetireRestart = document.getElementById('btn-retire-restart');
                     var lightsHud = document.getElementById('lights-hud');
                     var lightsText = document.getElementById('lights-text');
                     var hudLightEls = [];
@@ -2715,12 +3127,17 @@
                     // 5-Light Start Sequence Controller
                     var raceStarted = false;
                     var startTimers = [];
+                    var retireOverlayTimer = null;
 
                     function clearStartTimers() {
                         for (var i = 0; i < startTimers.length; i++) {
                             clearTimeout(startTimers[i]);
                         }
                         startTimers = [];
+                        if (retireOverlayTimer !== null) {
+                            clearTimeout(retireOverlayTimer);
+                            retireOverlayTimer = null;
+                        }
                     }
 
                     function setAllStartLights(litCount) {
@@ -2735,7 +3152,10 @@
                         raceStarted = false;
                         physics.reset();
                         tireEffects.reset();
+                        impactEffects.reset();
                         controls.reset();
+                        retireOverlay.classList.add('hidden');
+                        hitFlashOverlay.style.opacity = '0';
                         setAllStartLights(0);
                         lightsHud.classList.remove('hidden');
                         lightsText.textContent = 'STANDBY · REV ENGINE';
@@ -2792,6 +3212,11 @@
                         beginStartSequence();
                     });
 
+                    btnRetireRestart.addEventListener('click', function () {
+                        audio.unlock();
+                        beginStartSequence();
+                    });
+
                     // Rigidly Locked Halo Top-View Camera (ZERO sway, ZERO roll, Dynamic FOV 60° -> 100°, Aero Micro-Buzz > 230 km/h)
                     var camPos = new THREE.Vector3();
                     var camLook = new THREE.Vector3();
@@ -2808,14 +3233,22 @@
                             microBuzzY = (Math.sin(nowSec * 155.0) * 0.65 + Math.sin(nowSec * 247.0) * 0.35) * buzzAmp;
                         }
 
+                        var shakeX = 0;
+                        var shakeY = 0;
+                        if (physics.hitShakeTimer > 0) {
+                            var sAmp = physics.hitShakeIntensity * Math.min(1, physics.hitShakeTimer * 2.2) * 0.24;
+                            shakeX = (Math.sin(nowSec * 92.0) * 0.6 + Math.cos(nowSec * 141.0) * 0.4) * sAmp;
+                            shakeY = (Math.cos(nowSec * 113.0) * 0.65 + Math.sin(nowSec * 179.0) * 0.35) * sAmp;
+                        }
+
                         camPos.set(
-                            physics.x - fwdX * 0.56,
-                            1.54 + microBuzzY,
+                            physics.x - fwdX * 0.56 + shakeX,
+                            1.54 + microBuzzY + shakeY,
                             physics.z - fwdZ * 0.56
                         );
                         camLook.set(
-                            physics.x + fwdX * 15.0,
-                            0.38 + microBuzzY * 0.4,
+                            physics.x + fwdX * 15.0 + shakeX * 0.5,
+                            0.38 + microBuzzY * 0.4 + shakeY * 0.5,
                             physics.z + fwdZ * 15.0
                         );
 
@@ -2871,14 +3304,35 @@
                         physics.step(subDt, inputs.steer, inputs.throttle, inputs.brake, raceStarted);
                         physics.step(subDt, inputs.steer, inputs.throttle, inputs.brake, raceStarted);
 
+                        if (physics.pendingImpact) {
+                            var imp = physics.pendingImpact;
+                            physics.pendingImpact = null;
+                            audio.playImpact(imp.intensity, imp.fatal);
+                            impactEffects.spawn(imp.contactX, imp.contactZ, imp.wallNx, imp.wallNz, imp.intensity, imp.fatal);
+                            if (imp.fatal) {
+                                lightsHud.classList.add('hidden');
+                                retireSpeedEl.textContent = physics.retireSpeedKmh + ' KM/H';
+                                retireLapEl.textContent = 'LAP ' + physics.lap + ' · ' + formatLapTime(physics.lapTime);
+                                if (retireOverlayTimer !== null) clearTimeout(retireOverlayTimer);
+                                retireOverlayTimer = setTimeout(function () {
+                                    retireOverlay.classList.remove('hidden');
+                                }, 350);
+                            }
+                        }
+
                         var curSpeedKmh = Math.hypot(physics.vx, physics.vz) * 3.6;
                         carVisual.updateVisuals(physics, dt);
                         tireEffects.update(dt, physics.isLockedUp, curSpeedKmh, carVisual, physics.heading);
+                        impactEffects.update(dt);
                         circuit.updateRacingLine(dt);
                         cockpitStreaks.update(dt, curSpeedKmh);
                         updateHaloCamera(curSpeedKmh, now * 0.001);
                         speedLines.updateAndDraw(dt, curSpeedKmh);
-                        audio.update(physics.rpm, inputs.throttle, physics.isLockedUp, curSpeedKmh, physics.isReversing, physics.understeerIntensity * 0.55);
+                        audio.update(physics.rpm, inputs.throttle, physics.isLockedUp, curSpeedKmh, physics.isReversing, physics.understeerIntensity * 0.55, physics.isRetired);
+
+                        hitFlashOverlay.style.opacity = physics.hitFlashTimer > 0
+                            ? Math.min(1, physics.hitFlashTimer * 1.4).toFixed(3)
+                            : '0';
 
                         // Update Compact HUD
                         hudSpeed.textContent = Math.round(curSpeedKmh);
@@ -2901,6 +3355,8 @@
                         pillLock.classList.toggle('active', physics.isLockedUp);
                         pillUndersteer.classList.toggle('active', physics.isUndersteering);
                         pillOfftrack.classList.toggle('active', physics.isOffTrack);
+                        pillImpact.textContent = physics.isRetired ? 'RETIRED' : 'IMPACT!';
+                        pillImpact.classList.toggle('active', physics.isRetired || physics.hitAlertTimer > 0);
 
                         circuit.drawMinimap(minimapCanvas, physics.x, physics.z);
                         renderer.render(scene, camera);
